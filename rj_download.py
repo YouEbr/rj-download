@@ -385,10 +385,12 @@ def fetch(url: str):
         slug = url.rstrip("/").split("/")[-1]
         print(f"Type: podcast show | {slug} | scraping episode links...")
 
+        # RJ renders permlinks in lowercase, so a mixed-case show URL in the
+        # terminal ('Abo-Atash') must still match - compare case-insensitively.
         pat = (r'\\?/podcast\\?/' + re.escape(slug)
                + r'-[A-Za-z0-9]+[^"\'<>\\\s]*')
         links = sorted({m.replace("\\/", "/").split("?")[0]
-                        for m in re.findall(pat, html)
+                        for m in re.findall(pat, html, re.IGNORECASE)
                         if "/show/" not in m})
         if not links:
             print("!! No episode links found on the page.")
@@ -413,8 +415,15 @@ def fetch(url: str):
             return episode_item(d, fallback_title=ep_path)
 
         nums = sorted(int(m) for m in
-                      re.findall(re.escape(slug) + r'-(\d+)', " ".join(links))
+                      re.findall(re.escape(slug) + r'-(\d+)', " ".join(links),
+                                 re.IGNORECASE)
                       if m.isdigit())
+        # probe/resolve with the canonical permlink casing from the page
+        probe_slug = slug
+        if links:
+            m0 = re.match(r'/podcast/(.+)-\d+', links[0])
+            if m0:
+                probe_slug = m0.group(1)
         probes = []
         if nums:
             have = set(nums)
@@ -424,9 +433,9 @@ def fetch(url: str):
             print(f"   probing {len(probes)} candidate numbers: {probes}")
             extra = []
             for n in probes:
-                item = resolve(f"/podcast/{slug}-{n}")
+                item = resolve(f"/podcast/{probe_slug}-{n}")
                 if item:
-                    extra.append((f"/podcast/{slug}-{n}", item))
+                    extra.append((f"/podcast/{probe_slug}-{n}", item))
             if extra:
                 links = sorted({p for p, _ in extra} | set(links))
                 print(f"   backfilled {len(extra)} episodes via API probe")

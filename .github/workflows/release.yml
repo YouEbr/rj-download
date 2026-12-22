@@ -26,7 +26,7 @@ jobs:
           - os: ubuntu-latest
             target: apk
             artifact: rj-download-android
-            flags: --split-per-abi
+            flags: --arch arm64-v8a
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -116,19 +116,14 @@ jobs:
         working-directory: build
         run: zip -qr "$GITHUB_WORKSPACE/${{ matrix.artifact }}.zip" ${{ matrix.target }}
 
-      # Split-per-ABI builds: flet renames the outputs to <artifact>-<abi>.apk
-      # under build/apk; give each a clear release name per device family.
+      # One arm64 APK for modern Android devices; keep the release name simple.
       - name: Package (Android)
         if: matrix.target == 'apk'
         shell: pwsh
         working-directory: build
         run: |
-          Get-ChildItem apk -Filter *.apk | ForEach-Object {
-            if ($_.Name -match 'arm64-v8a') { $abi = 'arm64-v8a' }
-            elseif ($_.Name -match 'armeabi-v7a') { $abi = 'armeabi-v7a' }
-            elseif ($_.Name -match 'x86_64') { $abi = 'x86_64' }
-            else { $abi = 'universal' }
-            Copy-Item $_.FullName "$env:GITHUB_WORKSPACE/rj-download-android-$abi.apk"
+          Get-ChildItem apk -Filter *.apk | Select-Object -First 1 | ForEach-Object {
+            Copy-Item $_.FullName "$env:GITHUB_WORKSPACE/rj-download-android.apk"
           }
 
       - uses: actions/upload-artifact@v4
@@ -137,7 +132,6 @@ jobs:
           path: |
             ${{ github.workspace }}/${{ matrix.artifact }}.zip
             ${{ github.workspace }}/${{ matrix.artifact }}.apk
-            ${{ github.workspace }}/rj-download-android-*.apk
             ${{ github.workspace }}/rj-download-setup.exe
 
   release:
@@ -168,9 +162,7 @@ jobs:
             | Windows (installer) | `rj-download-setup.exe` | Run the installer: copies the app to your Programs folder and adds Start-menu / Desktop shortcuts. No admin rights needed |
             | macOS    | `rj-download-macos.zip`    | Unzip, move to Applications (right-click → Open the first time if macOS warns) |
             | Linux    | `rj-download-linux.zip`    | Unzip, run the binary |
-            | Android (arm64) | `rj-download-android-arm64.apk` | Most phones from ~2017 onward |
-            | Android (32-bit) | `rj-download-android-armeabi-v7a.apk` | Older 32-bit phones |
-            | Android (x86_64) | `rj-download-android-x86_64.apk` | Emulators and Intel tablets |
+            | Android  | `rj-download-android.apk`  | Install on any modern (arm64) phone; allow "install from unknown sources" |
 
             Then paste a Radio Javan link, pick a save folder and press **Download**.
             Library pages (e.g. liked songs) ask for your Radio Javan email and

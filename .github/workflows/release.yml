@@ -26,6 +26,7 @@ jobs:
           - os: ubuntu-latest
             target: apk
             artifact: rj-download-android
+            flags: --split-per-abi
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -65,29 +66,45 @@ jobs:
         run: sed -i '/curl_cffi/d' pyproject.toml
 
       - name: Build (${{ matrix.target }})
-        run: flet build ${{ matrix.target }} --yes
+        run: flet build ${{ matrix.target }} --yes ${{ matrix.flags }}
+
+      # A real Windows installer (Inno Setup): copies the app into the user's
+      # Programs folder and creates Start-menu / Desktop shortcuts. No admin
+      # rights needed (PrivilegesRequired=lowest).
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        run: choco install innosetup -y --no-progress
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        working-directory: build
         run: |
-          Compress-Archive -Path windows/* -Destination "$env:GITHUB_WORKSPACE/rj-download-windows.zip"
-          # Convenience copy: a single self-extracting exe that unpacks the app
-          # under %TEMP%\RJDownload and launches it (7z SFX layout).
-          Push-Location windows
-          7z a -mx=9 "$env:TEMP\sfx.7z" *
-          Pop-Location
-          $cfg = Join-Path $env:TEMP 'sfx-config.txt'
-          Set-Content -Path $cfg -Encoding ascii -Value @(
-            ';!@Install@!UTF-8!',
-            'Title="RJ Download"',
-            'InstallPath="RJDownload"',
-            'RunProgram="rj-download.exe"',
-            ';!@InstallEnd@!'
-          )
-          $out = Join-Path $env:GITHUB_WORKSPACE 'rj-download-setup.exe'
-          cmd /c copy /b "C:\Program Files\7-Zip\7z.sfx" + "$cfg" + "$env:TEMP\sfx.7z" "$out"
+          Compress-Archive -Path build/windows/* -Destination "$env:GITHUB_WORKSPACE/rj-download-windows.zip"
+          $version = (Select-String -Path pyproject.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          $iss = @"
+          [Setup]
+          AppName=RJ Download
+          AppVersion=$version
+          DefaultDirName={autopf}\RJDownload
+          DefaultGroupName=RJ Download
+          OutputDir=.
+          OutputBaseFilename=rj-download-setup
+          Compression=lzma2/max
+          SolidCompression=yes
+          PrivilegesRequired=lowest
+          PrivilegesRequiredOverridesAllowed=dialog
+          WizardStyle=modern
+          DisableProgramGroupPage=yes
+          [Files]
+          Source: build\windows\*; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+          [Icons]
+          Name: "{autoprograms}\RJ Download"; Filename: "{app}\rj-download.exe"
+          Name: "{autodesktop}\RJ Download"; Filename: "{app}\rj-download.exe"
+          [Run]
+          Filename: "{app}\rj-download.exe"; Description: "Launch RJ Download"; Flags: nowait postinstall skipifsilent
+          "@
+          Set-Content -Path "$env:GITHUB_WORKSPACE\rj-download-setup.iss" -Encoding utf8 -Value $iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /Qp "$env:GITHUB_WORKSPACE\rj-download-setup.iss"
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
@@ -99,10 +116,20 @@ jobs:
         working-directory: build
         run: zip -qr "$GITHUB_WORKSPACE/${{ matrix.artifact }}.zip" ${{ matrix.target }}
 
+      # Split-per-ABI builds: flet renames the outputs to <artifact>-<abi>.apk
+      # under build/apk; give each a clear release name per device family.
       - name: Package (Android)
         if: matrix.target == 'apk'
+        shell: pwsh
         working-directory: build
-        run: find apk -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/${{ matrix.artifact }}.apk" \;
+        run: |
+          Get-ChildItem apk -Filter *.apk | ForEach-Object {
+            if ($_.Name -match 'arm64-v8a') { $abi = 'arm64-v8a' }
+            elseif ($_.Name -match 'armeabi-v7a') { $abi = 'armeabi-v7a' }
+            elseif ($_.Name -match 'x86_64') { $abi = 'x86_64' }
+            else { $abi = 'universal' }
+            Copy-Item $_.FullName "$env:GITHUB_WORKSPACE/rj-download-android-$abi.apk"
+          }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -110,6 +137,7 @@ jobs:
           path: |
             ${{ github.workspace }}/${{ matrix.artifact }}.zip
             ${{ github.workspace }}/${{ matrix.artifact }}.apk
+            ${{ github.workspace }}/rj-download-android-*.apk
             ${{ github.workspace }}/rj-download-setup.exe
 
   release:
@@ -136,11 +164,13 @@ jobs:
 
             | Platform | File | How to run |
             |----------|------|------------|
-            | Windows  | `rj-download-windows.zip` | Unzip, double-click the app |
-            | Windows (single file) | `rj-download-setup.exe` | Double-click; unpacks to %TEMP%\RJDownload and starts the app |
+            | Windows  | `rj-download-windows.zip` | Unzip, double-click the app (portable, no install) |
+            | Windows (installer) | `rj-download-setup.exe` | Run the installer: copies the app to your Programs folder and adds Start-menu / Desktop shortcuts. No admin rights needed |
             | macOS    | `rj-download-macos.zip`    | Unzip, move to Applications (right-click → Open the first time if macOS warns) |
             | Linux    | `rj-download-linux.zip`    | Unzip, run the binary |
-            | Android  | `rj-download-android.apk`  | Install the APK (allow "install from unknown sources") |
+            | Android (arm64) | `rj-download-android-arm64.apk` | Most phones from ~2017 onward |
+            | Android (32-bit) | `rj-download-android-armeabi-v7a.apk` | Older 32-bit phones |
+            | Android (x86_64) | `rj-download-android-x86_64.apk` | Emulators and Intel tablets |
 
             Then paste a Radio Javan link, pick a save folder and press **Download**.
             Library pages (e.g. liked songs) ask for your Radio Javan email and

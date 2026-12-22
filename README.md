@@ -14,11 +14,13 @@ Go to **Releases** and download the app for your system:
 
 | Platform | File | How to run |
 |----------|------|------------|
-| Windows  | `rj-download-windows.zip` | Unzip, double-click the app |
-| Windows (single file) | `rj-download-setup.exe` | Double-click; unpacks to %TEMP%\RJDownload and starts the app |
+| Windows  | `rj-download-windows.zip` | Unzip, double-click the app (portable, no install) |
+| Windows (installer) | `rj-download-setup.exe` | Runs the installer: copies the app to your Programs folder and adds Start-menu / Desktop shortcuts. No admin rights needed |
 | macOS    | `rj-download-macos.zip`    | Unzip, move to Applications (right-click → Open the first time if macOS warns) |
 | Linux    | `rj-download-linux.zip`    | Unzip, run the binary |
-| Android  | `rj-download-android.apk`  | Install the APK (allow "install from unknown sources") |
+| Android (arm64) | `rj-download-android-arm64.apk` | Most phones from ~2017 onward |
+| Android (32-bit) | `rj-download-android-armeabi-v7a.apk` | Older 32-bit phones |
+| Android (x86_64) | `rj-download-android-x86_64.apk` | Emulators and Intel tablets |
 
 Then: paste a Radio Javan link → pick a save folder → **Download**.
 Library pages (e.g. liked songs) ask for your Radio Javan email/password once.

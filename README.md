@@ -1,50 +1,49 @@
-# rj-download
+# RJ Download
 
-Radio Javan downloader: fetches playlists, albums, artists, songs and podcast episodes with
-clean, human-readable filenames, using the Radio Javan private API.
+Download playlists, albums, songs, artist collections and podcasts from
+[Radio Javan](https://play.radiojavan.com) — with a friendly GUI for typical
+users and a CLI for automation.
 
-## Usage
+![RJ Download](docs/screenshot.png)
+
+Paste a link, pick a folder, press **Download**. No command line, no Python.
+
+## For users (no Python needed)
+
+Go to **Releases** and download the app for your system:
+
+| Platform | File | How to run |
+|----------|------|------------|
+| Windows  | `rj-download-windows.zip` | Unzip, double-click the app |
+| Windows (single file) | `rj-download-setup.exe` | Double-click; unpacks to %TEMP%\RJDownload and starts the app |
+| macOS    | `rj-download-macos.zip`    | Unzip, move to Applications (right-click → Open the first time if macOS warns) |
+| Linux    | `rj-download-linux.zip`    | Unzip, run the binary |
+| Android  | `rj-download-android.apk`  | Install the APK (allow "install from unknown sources") |
+
+Then: paste a Radio Javan link → pick a save folder → **Download**.
+Library pages (e.g. liked songs) ask for your Radio Javan email/password once.
+
+## Command line (optional)
 
 ```sh
-uv run --python 3.12 --with radiojavanapi --with requests --with curl_cffi rj_download.py <url> [output_folder]
+uv run --python 3.12 --with radiojavanapi --with requests --with curl_cffi \
+     rj_download.py <url> [output_folder]
 ```
 
-Or with pip:
+Supported URLs: playlists, liked songs (login), single songs, albums,
+artist albums/songs/podcasts, podcast shows and episodes. See the docstring
+at the top of `rj_download.py` for naming rules.
+
+## Development
 
 ```sh
-pip install radiojavanapi requests curl_cffi
-python rj_download.py <url> [output_folder]
+uv run --python 3.12 --with flet --with radiojavanapi --with requests \
+     --with curl_cffi app.py        # or: double-click run_gui.bat on Windows
 ```
 
-## Supported URLs
+The GUI (`app.py`) imports `rj_download.py` as a module — all download logic
+lives in one place. Packaging is done by `flet build` (see
+`.github/workflows/release.yml`); pushing a tag like `v1.0.0` builds and
+publishes installers for Windows, macOS, Linux and Android automatically.
 
-| Pattern | What it downloads |
-|---|---|
-| `https://play.radiojavan.com/playlist/mp3/<id>` | A playlist |
-| `https://play.radiojavan.com/library/liked/songs` | Your liked songs (login) |
-| `https://play.radiojavan.com/song/<slug>` | A single song |
-| `https://play.radiojavan.com/album/<slug>` | An album |
-| `https://play.radiojavan.com/artist/<slug>/albums` | An artist's albums, one subfolder each |
-| `https://play.radiojavan.com/artist/<slug>/songs` | An artist's songs |
-| `https://play.radiojavan.com/podcast/show/<slug>` | A podcast show's episodes |
-| `https://play.radiojavan.com/podcast/<slug>-<n>` | A single podcast episode |
-
-## Notes
-
-- Library pages need your account: the script prompts once and caches the credentials in
-  `rj_auth.json` next to it (delete the file to re-prompt).
-- `curl_cffi` is required for podcast show pages (it passes the site's Cloudflare check).
-- Podcast shows expose a rolling window of recent episodes; the script probes numeric gaps
-  to recover older ones it can.
-- Filenames follow tidy conventions per item type (`NN - Artist - Title` for playlists,
-  `Artist - Title` for singles, album folders per release).
-- Media quality: the best available link is used (mp3-256, then aac-256, then aac-128).
-
-## Attribution
-
-Protocol behavior ported from [xHossein/radiojavanapi](https://github.com/xHossein/radiojavanapi)
-(MIT). This script contains no vendored Python from it.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+`app.py` is the only GUI; all download logic lives in `rj_download.py`.

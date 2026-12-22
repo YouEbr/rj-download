@@ -1,0 +1,7 @@
+__pycache__/
+build/
+dist/
+.venv/
+rj_auth.json
+*.part
+*.egg-info/

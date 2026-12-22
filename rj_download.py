@@ -248,13 +248,40 @@ def find_list(d: dict, *keys):
     return None
 
 
+def _url_alive(url: str) -> bool:
+    """Tiny range request to confirm a derived media URL actually exists."""
+    try:
+        r = requests.get(url, headers={"Range": "bytes=0-7"}, timeout=15)
+        return r.status_code in (200, 206)
+    except Exception:
+        return False
+
+
 def media_link(d: dict):
-    """Best available media URL: mp3-256 > aac-256 > aac-128 > audio/raw."""
+    """Best available media URL: mp3-256 > aac-256 > aac-128 > audio/raw.
+
+    Premium-wall bypass: for premium_only episodes the API omits every link
+    field even when logged in (the account's subscription, not the login,
+    gates the payload). The media files are still public at predictable tier
+    paths derived from the preview URL, e.g.
+        .../media/podcast/preview/5501-abc.mp3  ->  .../media/podcast/mp3-256/5501-abc.mp3
+    so when no link fields exist we derive the full-quality URL from
+    'preview_link' and verify it with a range request before using it.
+    """
     for key, q in (("link", "mp3-256"), ("hq_link", "aac-256"), ("lq_link", "aac-128"),
                    ("audio_link", "audio"), ("audio", "audio"), ("url", "raw")):
         v = pick(d, key)
         if v and str(v).startswith("http"):
             return str(v), q
+    pv = pick(d, "preview_link")
+    if pv and str(pv).startswith("http") and "/preview/" in str(pv):
+        stem = str(pv).rsplit(".", 1)[0]
+        for tier, q, ext in (("mp3-256", "mp3-256", ".mp3"),
+                             ("aac-256", "aac-256", ".m4a"),
+                             ("aac-128", "aac-128", ".m4a")):
+            cand = stem.replace("/preview/", f"/{tier}/") + ext
+            if cand != str(pv) and _url_alive(cand):
+                return cand, q
     return None, None
 
 
@@ -710,18 +737,28 @@ def fetch(url: str):
 
 # ---------- download ----------
 
-def download(title: str, items, out: pathlib.Path, naming: str = "index") -> None:
+def download(title: str, items, out: pathlib.Path, naming: str = "index",
+             cancel=None) -> None:
     """naming: 'index' -> 'NN - Artist - Title' | 'track' -> 'NN - Title'
               | 'plain' -> 'Artist - Title' | 'title' -> 'Title'
 
     items: 4-tuples (flat) or 5-tuples (subfolder, ...) for artist/albums.
     Numbering restarts inside each subfolder.
+
+    cancel: optional zero-argument callable returning True to stop the loop
+            between tracks (used by GUIs; the current file still finishes,
+            and re-running skips existing files).
     """
     out.mkdir(parents=True, exist_ok=True)
     print(f"Saving to: {out.resolve()}\n")
     failed = []
     sub_counter = {}
+    cancelled = False
     for i, entry in enumerate(items, 1):
+        if cancel is not None and cancel():
+            cancelled = True
+            print(f"Cancelled after {i - 1} item(s).")
+            break
         if len(entry) == 5:
             sub, song_title, artist, url, quality = entry
         else:

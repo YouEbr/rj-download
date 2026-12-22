@@ -1,0 +1,15 @@
+[project]
+name = "rj-download"
+version = "0.1.0"
+description = "Radio Javan downloader - friendly GUI (desktop + mobile)"
+requires-python = ">=3.12"
+dependencies = [
+    "flet>=0.28.0",
+    "radiojavanapi",
+    "requests",
+    "curl_cffi",
+]
+
+[tool.flet]
+product = "RJ Download"
+description = "Download playlists, albums, songs and podcasts from Radio Javan."
